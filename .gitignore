@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Real project data never goes to GitHub
+private/
+work/
+*.sfa
+*.std
+*.STD
+*.anl
+*.ANL
+*.dwg
+*.docx
+*.pdf
+*.xlsx
+*.dxf
+!template/demo_template.docx

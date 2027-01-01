@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAAD Report Automation</title>
+<meta name="description" content="Make foundation calculation reports in Word and PDF from STAAD files and drawings.">
+<style>
+:root{--ink:#17232e;--soft:#55636f;--line:#d5dce2;--bg:#fff;--tint:#f1f5f8;--accent:#14598a;--ok:#1c6b3c;--warn:#8a5300}
+@media (prefers-color-scheme:dark){:root{--ink:#e6ecf1;--soft:#a3b0bb;--line:#35424d;--bg:#131b22;--tint:#1c2730;--accent:#7cc0ee;--ok:#7fd3a0;--warn:#f0bd6a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:56px 20px 80px}
+h1{font-size:clamp(2rem,5vw,2.9rem);line-height:1.12;margin:0 0 16px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:1.45rem;margin:56px 0 12px;padding-top:20px;border-top:1px solid var(--line)}
+.lead{font-size:1.15rem;color:var(--soft);max-width:60ch;margin:0 0 28px}
+a{color:var(--accent)}
+.button{display:inline-block;background:var(--accent);color:var(--bg);padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600}
+.button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+ol li,ul li{margin:8px 0}
+code,pre{font-family:Consolas,ui-monospace,monospace;font-size:.92em;background:var(--tint);border-radius:4px}
+code{padding:2px 5px}
+pre{padding:16px;overflow-x:auto;line-height:1.5;border:1px solid var(--line)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border:1px solid var(--line)}
+th{background:var(--tint)}
+.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.note{background:var(--tint);border:1px solid var(--line);border-radius:6px;padding:14px 18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Foundation reports from STAAD files and drawings</h1>
+<p class="lead">Put each project's files in a folder, double-click once, and get Word and PDF reports in your own format. It runs on your PC and uses no AI, so there is no cost per report.</p>
+<p><a class="button" href="https://github.com/Jaffar1101/Staad_Automation/archive/refs/heads/main.zip">Download the tool</a></p>
+
+<h2>Set up once</h2>
+<ol>
+<li>You need Windows, Microsoft Word and <a href="https://www.python.org/downloads/">Python 3.11 or newer</a>. Tick "Add python.exe to PATH" when installing.</li>
+<li>Unzip the download somewhere short, such as <code>C:\Reports</code>.</li>
+<li>Double-click <code>Run Demo.bat</code>. It makes two example reports from made-up data.</li>
+<li>Double-click <code>Run Reports.bat</code>. The first time, it creates <code>work\reports.xlsx</code>.</li>
+<li>Save your Word template as <code>work\templates\template.docx</code>.</li>
+</ol>
+
+<h2>Every day</h2>
+<ol>
+<li>Make one folder per report inside <code>work</code>.</li>
+<li>Add one row per report to <code>reports.xlsx</code>: folder name, document number, date, names.</li>
+<li>Double-click <code>Run Reports.bat</code>, then open <code>summary.xlsx</code>.</li>
+</ol>
+<pre>work
+  reports.xlsx
+  templates\template.docx
+  PIPE-RACK-001
+    rack.std
+    foundation.sfa
+    base plates.dxf            (or a PDF exported from CAD)
+    location.png               (if your template shows a location picture)
+    Annexure A - Plot plan.pdf
+    Annexure B - Piping input.pdf
+    Annexure C - Foundation design.pdf
+    Annexure D - Pedestal design.pdf</pre>
+
+<h2>What you get</h2>
+<div class="scroll"><table>
+<tr><th>Folder or file</th><th>Meaning</th></tr>
+<tr><td class="ok">Ready for engineer</td><td>The files agree with each other. An engineer still checks and approves the report.</td></tr>
+<tr><td class="warn">Needs review</td><td>Something is missing or does not match. The report is made, with <code>TO CONFIRM</code> where a value is missing.</td></tr>
+<tr><td><code>summary.xlsx</code></td><td>Every report with its status, its base plate count and sizes, and everything to check.</td></tr>
+</table></div>
+
+<h2>What it checks</h2>
+<ul>
+<li>Base plates in the drawing against pedestals and STAAD supports.</li>
+<li>The quantity in the base plate schedule against the labels drawn.</li>
+<li>Base plate size against pedestal size.</li>
+<li>Steel provided against steel required, and pedestal steel percentage.</li>
+<li>Designs not run, missing annexures, and repeated document numbers.</li>
+</ul>
+
+<h2>How to write base plates on a drawing</h2>
+<p>A schedule like this, in DXF or a PDF exported from CAD, is read automatically:</p>
+<div class="scroll"><table>
+<tr><th colspan="6">BASE PLATE SCHEDULE</th></tr>
+<tr><th>MARK</th><th>PEDESTAL</th><th>SIZE</th><th>NOS</th><th>BOLTS PER PLATE</th><th>BOLT DIA</th></tr>
+<tr><td>BP1</td><td>PD1</td><td>400 X 350 X 20</td><td>6</td><td>4</td><td>M24</td></tr>
+</table></div>
+<p>A note also works: <code>BASE PLATE 400X350X20 THK - 6 NOS WITH 4 NOS M24 BOLTS</code></p>
+
+<h2>Values you type in</h2>
+<p>Use the "Typed values" sheet for anything the files do not hold. Steel <strong>required</strong> is always typed, because STAAD Foundation does not save it in the <code>.sfa</code> file. Typed values replace values read from files, and the checks file lists each one.</p>
+
+<h2>Your Word template</h2>
+<p>Write a column name from <code>reports.xlsx</code> in double brackets, such as <code>{{doc_no}}</code>, anywhere in the document, including headers. Add a new column and its name works too. Table rows such as <code>{{footings.tag}}</code> repeat for each item. See <code>template\demo_template.docx</code> for every table.</p>
+
+<h2>Limits</h2>
+<ul>
+<li>It does not design or approve anything.</li>
+<li>It reads isolated and combined footings, not mats or piles.</li>
+<li>It cannot read scanned drawings or DWG. Save DWG files as DXF.</li>
+</ul>
+<p class="note"><strong>Keep project files private.</strong> This page and its repository are public. Your reports stay on your PC; never upload client files here.</p>
+</main>
+</body>
+</html>
