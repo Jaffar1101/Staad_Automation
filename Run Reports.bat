@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "ENV=%LOCALAPPDATA%\StaadReports\venv"
+set "ENV=%USERPROFILE%\.staad_reports\venv"
 fc /b requirements.txt "%ENV%\requirements.txt" >nul 2>nul
 if errorlevel 1 (
   echo Setting up. This happens once and needs the internet.
