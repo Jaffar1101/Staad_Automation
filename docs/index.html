@@ -32,23 +32,31 @@ th{background:var(--tint)}
 <body>
 <main>
 <h1>Foundation reports from STAAD files and drawings</h1>
-<p class="lead">Put each project's files in a folder, double-click once, and get Word and PDF reports in your own format. It runs on your PC and uses no AI, so there is no cost per report.</p>
+<p class="lead">Drop in a project's files, check the values it reads, and get Word and PDF reports in your own format. It runs on your PC and uses no AI, so there is no cost per report.</p>
 <p><a class="button" href="https://github.com/Jaffar1101/Staad_Automation/archive/refs/heads/main.zip">Download the tool</a></p>
 
 <h2>Set up once</h2>
 <ol>
 <li>You need Windows, Microsoft Word and <a href="https://www.python.org/downloads/">Python 3.11 or newer</a>. Tick "Add python.exe to PATH" when installing.</li>
 <li>Unzip the download somewhere short, such as <code>C:\Reports</code>.</li>
-<li>Double-click <code>Run Demo.bat</code>. It makes two example reports from made-up data.</li>
-<li>Double-click <code>Run Reports.bat</code>. The first time, it creates <code>work\reports.xlsx</code>.</li>
-<li>Save your Word template as <code>work\templates\template.docx</code>.</li>
+<li>Double-click <code>Start App.bat</code>. The app opens in your browser. The first start takes longer because it sets itself up.</li>
+<li>Choose <strong>Change Word template</strong> and pick your own template.</li>
 </ol>
 
 <h2>Every day</h2>
 <ol>
+<li>Double-click <code>Start App.bat</code> and keep the black window open.</li>
+<li>Add a report and drop in its files. To add many, choose a main folder that holds one folder per report.</li>
+<li>Check the values. White cells were read from the files, blue ones were typed by you, and yellow ones are missing.</li>
+<li>Press <strong>Make the report</strong>, or <strong>Make all reports</strong> on the first page. Then download the PDF and Word files.</li>
+</ol>
+<p>The app answers only on your PC and sends nothing to the internet. This page is just the guide.</p>
+
+<h2>Without the app: a list in Excel</h2>
+<ol>
 <li>Make one folder per report inside <code>work</code>.</li>
 <li>Add one row per report to <code>reports.xlsx</code>: folder name, document number, date, names.</li>
-<li>Double-click <code>Run Reports.bat</code>, then open <code>summary.xlsx</code>.</li>
+<li>Double-click <code>Run Reports.bat</code> (the first run creates <code>reports.xlsx</code>), then open <code>summary.xlsx</code>.</li>
 </ol>
 <pre>work
   reports.xlsx
@@ -90,7 +98,7 @@ th{background:var(--tint)}
 <p>A note also works: <code>BASE PLATE 400X350X20 THK - 6 NOS WITH 4 NOS M24 BOLTS</code></p>
 
 <h2>Values you type in</h2>
-<p>Use the "Typed values" sheet for anything the files do not hold. Steel <strong>required</strong> is always typed, because STAAD Foundation does not save it in the <code>.sfa</code> file. Typed values replace values read from files, and the checks file lists each one.</p>
+<p>In the app, click a cell and type. In Excel, use the "Typed values" sheet. Do this for anything the files do not hold. Steel <strong>required</strong> is always typed, because STAAD Foundation does not save it in the <code>.sfa</code> file. Typed values replace values read from files, and the checks file lists each one.</p>
 
 <h2>Your Word template</h2>
 <p>Write a column name from <code>reports.xlsx</code> in double brackets, such as <code>{{doc_no}}</code>, anywhere in the document, including headers. Add a new column and its name works too. Table rows such as <code>{{footings.tag}}</code> repeat for each item. See <code>template\demo_template.docx</code> for every table.</p>

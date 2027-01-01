@@ -26,8 +26,10 @@ class WordPdf:
         self._stop()
 
     def _start(self):
+        import pythoncom
         import win32com.client
         import win32process
+        pythoncom.CoInitialize()  # needed once in every thread that uses Word; repeating it is harmless
         before = set(win32process.EnumProcesses())
         self.app = win32com.client.DispatchEx("Word.Application")
         self.app.Visible = False

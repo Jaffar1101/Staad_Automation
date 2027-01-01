@@ -1,4 +1,4 @@
-"""python -m staad_report [run | demo | new] [--work FOLDER] [--template FILE]"""
+"""python -m staad_report [app | run | demo | new] [--work FOLDER] [--template FILE]"""
 import argparse
 import os
 import sys
@@ -10,11 +10,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="staad_report", description="Makes foundation reports from STAAD files and drawings.")
-    ap.add_argument("action", nargs="?", choices=("run", "demo", "new"), default="run")
+    ap.add_argument("action", nargs="?", choices=("app", "run", "demo", "new"), default="run")
     ap.add_argument("--work", type=Path, default=ROOT / "work", help="folder with reports.xlsx and one folder per report")
     ap.add_argument("--template", type=Path, help="Word template (default: work/templates/template.docx)")
     ap.add_argument("--open", action="store_true", help="open the results when finished")
+    ap.add_argument("--port", type=int, default=8765, help="port for the app")
     args = ap.parse_args()
+
+    if args.action == "app":
+        from .app import serve
+        serve(args.work.resolve(), ROOT, args.port, args.open)
+        return 0
 
     from .batch import READY, create_workbook, run_batch
     work = args.work

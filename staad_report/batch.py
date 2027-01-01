@@ -1,6 +1,7 @@
 """Runs every report folder: read, apply typed values, check, write Word and PDF, summarise."""
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import re
 import traceback
@@ -23,6 +24,10 @@ READY, REVIEW = "Ready for engineer", "Needs review"
 COLUMNS = ["folder", "template", "doc_no", "rev", "date", "status", "prepared_by", "checked_by", "approved_by",
            "project", "client", "location", "program_no", "job_identifier", "contractor", "structure_type",
            "structure_name", "structure_tag", "bof", "bolt_grade"]
+WORDS = {"x": "X size", "z": "Z size", "thk": "thickness", "bof": "BOF", "tag": "tag", "nos": "quantity", "bars": "main bars",
+         "percent": "steel %", "ties": "stirrups", "bolts": "number of bolts", "dia": "bolt diameter", "grade": "bolt grade",
+         **{f"{f}_{k}": f"{a} {d} {w}" for f, a, d in (("top_x", "top", "X"), ("top_z", "top", "Z"), ("bot_x", "bottom", "X"), ("bot_z", "bottom", "Z"))
+            for k, w in (("req", "steel required"), ("prov", "steel provided"), ("bar", "bars"))}}
 LABELS = {"footings": "Footing size table", "rebar": "Footing steel table", "plates": "Anchor bolt table",
           "pedestals": "Pedestal tables"}
 
@@ -113,6 +118,10 @@ def apply_typed(typed: list[dict], footings, pedestals, plates) -> list[Finding]
             if not m or not value:
                 raise ValueError
             items, make = groups[m[1]]
+            if name == "remove":
+                items[:] = [i for i in items if getattr(i, "tag", getattr(i, "mark", "")) != tag]
+                out.append(Finding(f"{tag} was removed by hand.", review=False))
+                continue
             item = next((i for i in items if getattr(i, "tag", getattr(i, "mark", "")) == tag), None) or make(tag)
             old = _set(item, m[1], name, value)
             if item not in items:
@@ -210,77 +219,123 @@ def _one(files: list[Path], what: str, findings) -> Path | None:
     return files[0] if files else None
 
 
-def process(folder: Path, row: dict, typed: list[dict], template: Path, out_root: Path, word) -> Result:
-    result = Result(folder.name, row.get("doc_no", ""))
-    found = result.findings
-    files = sorted(p for d in (folder, folder / "Drawings") if d.is_dir() for p in d.iterdir()
-                   if p.is_file() and not p.name.startswith("~$"))
-    of = lambda *ext: [p for p in files if p.suffix.lower() in ext]
+@dataclass
+class Sources:
+    """Everything read from one report folder, before typed values are applied."""
+    staad: object = None
+    model: FoundationModel = field(default_factory=FoundationModel)
+    plates: list[BasePlate] = field(default_factory=list)
+    annexures: dict[str, Path] = field(default_factory=dict)
+    files: list[Path] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+
+
+@dataclass
+class Prepared:
+    footings: list[Footing]
+    pedestals: list[Pedestal]
+    plates: list[BasePlate]
+    annexures: dict[str, Path]
+    findings: list[Finding]
+
+
+def source_files(folder: Path) -> list[Path]:
+    return sorted(p for d in (folder, folder / "Drawings") if d.is_dir() for p in d.iterdir()
+                  if p.is_file() and not p.name.startswith(("~$", "Not used - ")))
+
+
+def read_folder(folder: Path) -> Sources:
+    src = Sources(files=source_files(folder))
+    found = src.findings
+    of = lambda *ext: [p for p in src.files if p.suffix.lower() in ext]
 
     std, sfa = _one(of(".std"), "STAAD.Pro", found), _one(of(".sfa"), "STAAD Foundation", found)
-    staad = read_std(std) if std else None
-    model = FoundationModel()
+    def read(reader, path, empty):
+        try:
+            return reader(path)
+        except Exception as error:  # a damaged file is reported, not fatal
+            found.append(Finding(f"{path.name} could not be read ({error})."))
+            return empty
+
+    src.staad = read(read_std, std, None) if std else None
     if sfa:
-        model = read_sfa(sfa)
-        found += model.findings
+        src.model = read(read_sfa, sfa, FoundationModel())
+        found += src.model.findings
         if std and std.stat().st_mtime > sfa.stat().st_mtime:
             found.append(Finding("The STAAD.Pro file was saved after the STAAD Foundation file. "
                                  "Check the foundation uses the latest loads.", review=False))
     else:
         found.append(Finding("No STAAD Foundation file (.sfa) in the folder."))
 
-    annexures = {}
     drawings = of(".dxf", ".dwg")
     for p in of(".pdf"):
-        m = re.match(r"annexure[ _-]*([a-z])\b", p.stem.replace("_", " "), re.I)
-        if not m:
+        letter = annexure_letter(p.name)
+        if not letter:
             drawings.append(p)
-            continue
-        letter = m[1].upper()
-        if letter in annexures:
-            found.append(Finding(f"Two files for Annexure {letter}. Used {annexures[letter].name}."))
-            continue
-        try:
-            page_count(p)
-            annexures[letter] = p
-        except Exception as error:
-            found.append(Finding(f"{p.name} could not be opened ({error})."))
+        elif letter in src.annexures:
+            found.append(Finding(f"Two files for Annexure {letter}. Used {src.annexures[letter].name}."))
+        else:
+            try:
+                page_count(p)
+                src.annexures[letter] = p
+            except Exception as error:
+                found.append(Finding(f"{p.name} could not be opened ({error})."))
     if not drawings:
         found.append(Finding("No drawings (.dxf or .pdf) in the folder."))
     data = read_drawings(drawings)
+    src.plates = data.plates
     found += data.findings
+    return src
 
-    found += apply_typed(typed, model.footings, model.pedestals, data.plates)
-    found += run_checks(staad, model.footings, model.pedestals, data.plates)
-    result.statement = base_plate_statement(data.plates)
+
+def annexure_letter(name: str) -> str | None:
+    m = re.match(r"annexure[ _-]*([a-z])\b", Path(name).stem.replace("_", " "), re.I)
+    return m[1].upper() if m else None
+
+
+def prepare(src: Sources, row: dict, typed: list[dict], template: Path, docx: Path) -> Prepared:
+    """Applies typed values, runs every check and writes the filled Word file."""
+    footings, pedestals, plates = copy.deepcopy((src.model.footings, src.model.pedestals, src.plates))
+    found = list(src.findings)
+    found += apply_typed(typed, footings, pedestals, plates)
+    found += run_checks(src.staad, footings, pedestals, plates)
 
     wanted, pictures = template_needs(template)
-    found += [Finding(f"Annexure {k} is missing (expected a PDF named 'Annexure {k}...').") for k in sorted(wanted - set(annexures))]
-    annexures = {k: v for k, v in annexures.items() if k in wanted}
-    images = {n: p for n in pictures for p in files if p.stem.lower() == n and p.suffix.lower() in (".png", ".jpg", ".jpeg")}
+    found += [Finding(f"Annexure {k} is missing (expected a PDF named 'Annexure {k}...').") for k in sorted(wanted - set(src.annexures))]
+    annexures = {k: v for k, v in src.annexures.items() if k in wanted}
+    images = {n: p for n in pictures for p in src.files if p.stem.lower() == n and p.suffix.lower() in (".png", ".jpg", ".jpeg")}
     found += [Finding(f"No {n}.png in the folder, so the template's own picture was kept. Check it shows this structure.")
               for n in sorted(pictures - set(images))]
 
+    missing = fill(template, docx, row, _tables(footings, pedestals, plates, row),
+                   {k: page_count(v) for k, v in annexures.items()}, images)
+    by_item: dict[str, list[str]] = {}
+    for group, tag, key in missing:
+        by_item.setdefault(f"{LABELS.get(group, group)}{' ' + tag if tag else ''}" if group else "Report details", []).append(
+            WORDS.get(key, key) if group else key.replace("_", " "))
+    found += [Finding(f"{item}: no value for {', '.join(keys)}. Shown as TO CONFIRM.") for item, keys in by_item.items()]
+    return Prepared(footings, pedestals, plates, annexures, list(dict.fromkeys(found)))
+
+
+def process(folder: Path, row: dict, typed: list[dict], template: Path, out_root: Path, word, src=None, extra=()) -> Result:
+    result = Result(folder.name, row.get("doc_no", ""))
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", row.get("doc_no") or folder.name).strip(" .")
     work = out_root / "working"
     work.mkdir(parents=True, exist_ok=True)
     docx, pdf = work / f"{name}.docx", work / f"{name}.pdf"
-    missing = fill(template, docx, row, _tables(model.footings, model.pedestals, data.plates, row),
-                   {k: page_count(v) for k, v in annexures.items()}, images)
-    by_item: dict[str, list[str]] = {}
-    for group, tag, key in missing:
-        by_item.setdefault(f"{LABELS.get(group, group)}{' ' + tag if tag else ''}" if group else "reports.xlsx", []).append(key)
-    found += [Finding(f"{item}: no value for {', '.join(keys)}. Shown as TO CONFIRM.") for item, keys in by_item.items()]
+    ready = prepare(src or read_folder(folder), row, typed, template, docx)
+    found = [*extra, *ready.findings]
+    result.statement = base_plate_statement(ready.plates)
 
     try:
         word.export(docx, pdf)
-        if annexures:
-            insert_annexures(pdf, annexures)
+        if ready.annexures:
+            insert_annexures(pdf, ready.annexures)
     except Exception as error:
         found.append(Finding(f"PDF not made: {error}"))
         pdf.unlink(missing_ok=True)
 
-    result.findings = found = list(dict.fromkeys(found))
+    result.findings = found
     result.status = REVIEW if any(f.review for f in found) else READY
     final = out_root / result.status
     final.mkdir(exist_ok=True)
@@ -339,14 +394,14 @@ def run_batch(work: Path, template: Path, word=None, log=print) -> tuple[Path, l
             word.__exit__()
     listed = set(folders)
     extra = [d.name for d in sorted(work.iterdir()) if d.is_dir() and d.name.lower() not in listed | {"output", "templates"}]
-    _summary(out, results, extra)
+    write_summary(out, results, extra)
     working = out / "working"
     if working.is_dir() and not any(working.iterdir()):
         working.rmdir()
     return out, results
 
 
-def _summary(out: Path, results: list[Result], extra: list[str]):
+def write_summary(out: Path, results: list[Result], extra: list[str]):
     book = Workbook()
     sheet = book.active
     sheet.title = "Summary"
@@ -355,7 +410,7 @@ def _summary(out: Path, results: list[Result], extra: list[str]):
     for n, r in enumerate(results, 2):
         if r.pdf:
             cell = sheet.cell(n, 6)
-            cell.hyperlink, cell.style = f"{r.status}/{r.pdf.name}", "Hyperlink"
+            cell.hyperlink, cell.style = f"{r.status}/{r.pdf.name if r.pdf.is_absolute() else r.pdf.as_posix()}", "Hyperlink"
         colour = {READY: "C6EFCE", REVIEW: "FFEB9C"}.get(r.status, "FFC7CE")
         sheet.cell(n, 3).fill = PatternFill("solid", fgColor=colour)
     rows = [[r.folder, "check" if f.review else "note", f.message] for r in results for f in r.findings]

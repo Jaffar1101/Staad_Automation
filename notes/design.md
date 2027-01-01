@@ -39,3 +39,10 @@ One folder per report + one `reports.xlsx` -> read -> compare/check -> fill Word
 
 ## Not included
 Engineering design or approval, OCR of scanned drawings, DWG reading (save as DXF), mat and pile foundations.
+
+## Web app
+- Flask + waitress on 127.0.0.1. Local, not hosted: it needs Word for the exact format, and the files are confidential.
+- Same engine as the batch run (`read_folder`, `prepare`, `process`), so both give the same report.
+- Each report is a folder in `work/app`: files, `report.json` (details, typed values), `Reports/<time>/`. Nothing made is overwritten; deleted things go to `_deleted`.
+- Only requests with a local Host and the app's own header can change anything, so other web sites cannot reach it.
+- One worker thread drives Word.

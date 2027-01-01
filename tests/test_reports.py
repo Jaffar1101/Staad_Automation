@@ -108,11 +108,12 @@ def test_batch_separates_good_bad_and_broken(tmp_path):
     book.save(work / "reports.xlsx")
     out, results = run_batch(work, template, FakeWord(), log=lambda *_: None)
     status = [r.status for r in results]
-    assert status == [READY, REVIEW, "Not made", "Not made", "Not made", "Not made", "Not made"]
+    assert status == [READY, REVIEW, REVIEW, "Not made", "Not made", "Not made", "Not made"]
     assert [f.message for f in results[0].findings if f.review] == []
     text = " | ".join(f.message for f in results[1].findings)
     for expect in ("8 supports", "5 labels are drawn", "Annexure D is missing", "less than the 1500 required"):
         assert expect in text
+    assert any("foundation.sfa could not be read" in f.message for f in results[2].findings)
     assert "does not exist" in results[3].findings[0].message and "more than once" in results[4].findings[0].message
     assert "plain folder name" in results[6].findings[0].message
     pages = PdfReader(out / READY / "DEMO-CAL-0001.pdf").pages

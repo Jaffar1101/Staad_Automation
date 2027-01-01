@@ -150,6 +150,23 @@ def template_needs(template) -> tuple[set[str], set[str]]:
     return {m.upper() for m in ANNEXURE.findall(text)}, set(re.findall(r"\{\{\s*image:(\w+)", descr))
 
 
+def _parts(doc):
+    parts = {id(doc.part): doc.part}
+    for rel in doc.part.rels.values():
+        if not rel.is_external and rel.reltype.rsplit("/", 1)[-1] in ("header", "footer"):
+            parts[id(rel.target_part)] = rel.target_part
+    return list(parts.values())
+
+
+def template_fields(template) -> list[str]:
+    """Names of the single values a template asks for, in reading order."""
+    names = []
+    for part in _parts(Document(str(template))):
+        for p in part.element.iter(qn("w:p")):
+            names += [m[1] for m in TOKEN.finditer("".join(t.text or "" for t in _texts(p))) if not m[2]]
+    return list(dict.fromkeys(names))
+
+
 def fill(template, out, scalars: dict, lists: dict[str, list[dict]], annexure_pages=None, images=None):
     """Writes `out`; returns [(list name or '', item tag, field)] for every value that was missing."""
     doc, missing = Document(str(template)), []
@@ -160,11 +177,7 @@ def fill(template, out, scalars: dict, lists: dict[str, list[dict]], annexure_pa
             missing.append(("", "", name))
         return value
 
-    parts = {id(doc.part): doc.part}
-    for rel in doc.part.rels.values():
-        if not rel.is_external and rel.reltype.rsplit("/", 1)[-1] in ("header", "footer"):
-            parts[id(rel.target_part)] = rel.target_part
-    for part in parts.values():
+    for part in _parts(doc):
         root = part.element
         _images(part, root, images or {})
         _repeat_rows(root, lists, missing)
